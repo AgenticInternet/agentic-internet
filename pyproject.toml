@@ -98,6 +98,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+addopts = "--strict-markers"
 markers = [
-    "integration: marks tests that require external services (deselect with '-m \"not integration\"')",
+    "integration: marks tests that require external services (deselect with '-m \"not integration\"'); exempt from the default-lane outbound network guard in tests/conftest.py",
 ]
