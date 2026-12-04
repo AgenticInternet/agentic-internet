@@ -24,8 +24,19 @@ SETTINGS_MODULE = importlib.import_module("agentic_internet.config.settings")
 def _listening_socket(family: int, host: str) -> socket.socket:
     server = socket.socket(family, socket.SOCK_STREAM)
     server.bind((host, 0))
-    server.listen(1)
+    server.listen(8)
+    server.settimeout(2)
     return server
+
+
+def _accept_and_close(server: socket.socket) -> None:
+    """Drain one queued connection so the listen backlog never overflows.
+
+    On macOS a full accept queue answers new SYNs with RST, so unaccepted
+    connections against a tiny backlog fail at random with ECONNRESET (errno 54).
+    """
+    conn, _ = server.accept()
+    conn.close()
 
 
 class TestEnvironmentIsolation:
@@ -79,8 +90,10 @@ class TestDotenvDisabled:
     def test_package_modules_bound_noop_loader(self):
         assert getattr(SETTINGS_MODULE.load_dotenv, "__hermetic_guard__", False) is True
 
-    def test_multi_model_serpapi_bound_noop_loader(self):
-        module = importlib.import_module("agentic_internet.agents.multi_model_serpapi")
+    def test_multi_model_system_bound_noop_loader(self):
+        # Since PR #7 the multi_model_serpapi shim no longer calls load_dotenv; the
+        # module-level call moved to agentic_internet.agents.multi_model.system.
+        module = importlib.import_module("agentic_internet.agents.multi_model.system")
         assert getattr(module.load_dotenv, "__hermetic_guard__", False) is True
 
 
@@ -129,10 +142,12 @@ class TestNetworkGuard:
             port = server.getsockname()[1]
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as client:
                 client.connect(("127.0.0.1", port))
+                _accept_and_close(server)
             with socket.create_connection(("localhost", port), timeout=2):
-                pass
+                _accept_and_close(server)
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as client:
                 assert client.connect_ex(("127.0.0.1", port)) == 0
+                _accept_and_close(server)
 
     @pytest.mark.skipif(not socket.has_ipv6, reason="IPv6 not available")
     def test_ipv6_loopback_allowed(self):
