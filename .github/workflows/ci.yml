@@ -47,3 +47,5 @@ jobs:
           path: ./
           base: ${{ github.event.repository.default_branch }}
           head: HEAD
+          # Pin the scanner image too; the action otherwise pulls trufflehog:latest.
+          version: "3.100.1"
