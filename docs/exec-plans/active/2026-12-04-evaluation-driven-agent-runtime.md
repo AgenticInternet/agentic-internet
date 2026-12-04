@@ -53,8 +53,10 @@ Post-merge state at `55566a7`:
   `return_full_result`, and `RunResult(output, state, messages, token_usage,
   timing)`.
 - LiteLLM is 1.108.3 (upstream Plan 005).
-- The post-merge test count and gate results are recorded by the integrator in
-  the Progress Log. This refresh records no new numbers.
+- Post-merge gates at `1e52135` (see the Progress Log): 325 passed and 1
+  opt-in skip (upstream `master` at `589a0c1`: 250 passed, 1 skip), total line
+  coverage 72% (`master`: 65%), Ruff, mypy, lockfile, and golden principles
+  clean.
 
 | Evidence | Why it matters |
 |----------|----------------|
@@ -313,11 +315,12 @@ Post-merge note (`55566a7`): upstream PR #7 also replaced class-based Pydantic
 the setup-uv pin with v10.3.3 and uv 0.13.7. RTM-0 characterization tests that
 pinned the pre-merge `InternetAgent` behavior (now in
 `tests/test_internet_agent_characterization.py`; upstream owns
-`tests/test_internet_agent.py`) must be reconciled with the fixed behavior. The
-behaviors that the other RTM-0 characterization tests pin are still present
-in the merged code: the timeout message, string failures, skipped required
-workers, the unforwarded `--workers`, and shared run state. This note covers
-code behavior only, not post-merge test results.
+`tests/test_internet_agent.py`) were re-pinned to the fixed behavior in
+`1404242`, and the multi-model tests were retargeted to
+`agents/multi_model/system.py`. The behaviors that the other RTM-0
+characterization tests pin are still present in the merged code: the timeout
+message, string failures, skipped required workers, the unforwarded
+`--workers`, and shared run state.
 
 ### RTM-1 — Introduce typed run and event contracts
 
@@ -637,4 +640,5 @@ Consulted through Exa on 2026-12-04:
 | 2026-12-04 | RTM-0 slice 1: added fake-only characterization tests (`tests/test_internet_agent.py`, `tests/test_cli_characterization.py`, `tests/test_multi_model_characterization.py`) pinning InternetAgent construction (ToolCallingAgent gets no max_steps/planning; CodeAgent gets max_steps only), error-string returns, stateless chat turns, research shape/depth fallback, CLI exit 0 on error strings, `--output`, unforwarded `--workers`, recipe timeout/use-case passthrough, multi-model no-worker/timeout ("None" seconds) JSON errors, AgentTool failure-as-evidence, unenforced required workers, shared `current_task_context`, and keyless ModelManager. Known defects are tagged with their target phase; no source changed. |
 | 2026-12-04 | RTM-0 slice 2: added hermetic test fixtures in `tests/conftest.py` (dotenv loading disabled and provider/MCP env vars cleared before the package import, import-time settings cache dir redirected to a temp dir, stdlib socket guard blocking non-loopback connections and DNS for non-`integration` tests, opt-in `fresh_settings`) plus real local stdio MCP lifecycle tests against `tests/fixtures/mcp_echo_server.py` (start, list, call, shutdown, no leaked process; ~1s, default lane). No source or dependency changes; `--strict-markers` enabled. Direct `Settings()` calls in tests still create `~/.cache/agentic_internet` (source fix deferred to RTM-1). |
 | 2026-12-04 | RTM-0 integrated: slices 1-3 merged on `rtm-0/runtime-modernization`; combined suite 273 passed with zero deprecation warnings, Ruff, mypy, lock check, and golden principles clean. Follow-ups filed: ADR approval (agentic-internet-8xh), lazy Settings cache dir to remove the conftest `Path.home` patch (agentic-internet-0m2), CI uv version pin (agentic-internet-5d8), RTM-1 child plan (agentic-internet-0za). |
-| 2026-12-04 | Evidence refresh after merging upstream PR #7 (stabilization baseline, plans 001–005) at `55566a7`. Re-verified every code citation in this roadmap and the ADR against the merged code. Citations now point to `agents/multi_model/{system,tools,context,model_manager}.py` and current `cli.py`/`internet_agent.py` lines. `InternetAgent` `max_steps`/`planning_interval` forwarding and `tools=[]` are marked fixed upstream. CI lockfile/uv pin and LiteLLM 1.108.3 are marked done; follow-up agentic-internet-5d8 is superseded by Plan 005. ModelManager duplication is marked partially addressed (Plan 002 exact aliases). These remain current: timeout message uses `timeout`, `wait_for(to_thread)`, string failures, silently skipped required workers, unforwarded `--workers`, and shared `current_task_context`. RTM-6 now builds on the Plan 004 package split instead of splitting the module. SmolAgents 1.21.2 API re-inspected. ADR status stays proposed and its decision is unchanged. Post-merge test count: to be recorded by the integrator. Docs only. |
+| 2026-12-04 | Evidence refresh after merging upstream PR #7 (stabilization baseline, plans 001–005) at `55566a7`. Re-verified every code citation in this roadmap and the ADR against the merged code. Citations now point to `agents/multi_model/{system,tools,context,model_manager}.py` and current `cli.py`/`internet_agent.py` lines. `InternetAgent` `max_steps`/`planning_interval` forwarding and `tools=[]` are marked fixed upstream. CI lockfile/uv pin and LiteLLM 1.108.3 are marked done; follow-up agentic-internet-5d8 is superseded by Plan 005. ModelManager duplication is marked partially addressed (Plan 002 exact aliases). These remain current: timeout message uses `timeout`, `wait_for(to_thread)`, string failures, silently skipped required workers, unforwarded `--workers`, and shared `current_task_context`. RTM-6 now builds on the Plan 004 package split instead of splitting the module. SmolAgents 1.21.2 API re-inspected. ADR status stays proposed and its decision is unchanged. Post-merge test count: recorded in the next row. Docs only. |
+| 2026-12-04 | Post-merge reconciliation (`1404242`, integrated at `1e52135`). Characterization tests re-pinned: `tests/test_internet_agent.py` from slice 1 is now `tests/test_internet_agent_characterization.py` and asserts the PR #7 fixes (both agent types receive `max_steps` and `planning_interval`; `tools=[]` honored; one duplicate of an upstream test dropped and replaced by a `tools=None` test). Multi-model fakes retargeted to `agents/multi_model/system.py` with guards proving the patches apply; remaining defects keep their RTM-5/RTM-6 tags. Hermetic dotenv check moved from the re-export shim to `multi_model.system`; the flaky loopback test was root-caused to a macOS accept-queue overflow with `listen(1)` and unaccepted connections (reproduced without pytest) and fixed by draining connections. Gates: 325 passed + 1 opt-in skip (`master`: 250 + 1), 324 passed in the not-integration lane, 72% coverage (`master`: 65%), Ruff, ruff format, mypy (30 files), `uv lock --check`, locked dry-run, golden principles clean. |

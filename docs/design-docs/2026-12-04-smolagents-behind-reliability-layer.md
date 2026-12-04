@@ -15,9 +15,9 @@ phase: RTM-0
 [Evaluation-Driven Agent Runtime Modernization](../exec-plans/active/2026-12-04-evaluation-driven-agent-runtime.md)
 roadmap. It becomes **accepted** when a maintainer approves it (tracked as
 `agentic-internet-8xh`). The RTM-0 characterization tests it called for have
-landed; tests that pinned pre-merge `InternetAgent` behavior must be reconciled
-with the fixes from PR #7. Until acceptance, it constrains planning only; no
-runtime code changes because of it.
+landed and were re-pinned after the PR #7 merge: behavior PR #7 fixed is now
+pinned as fixed, and defects that remain keep their RTM phase tags. Until
+acceptance, it constrains planning only; no runtime code changes because of it.
 
 > **Context refreshed (2026-12-04)** after merging upstream PR #7
 > (stabilization baseline, upstream plans 001–005) at merge commit `55566a7`.
