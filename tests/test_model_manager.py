@@ -10,7 +10,9 @@ from agentic_internet.agents.multi_model_serpapi import ModelManager
 from agentic_internet.config.settings import settings
 
 
-@pytest.mark.parametrize("alias", ["claude-opus-4.8", "o3", "gpt-6.1-terra", "lfm-3-1.7b-free"])
+@pytest.mark.parametrize(
+    "alias", ["claude-opus-4.8", "o3", "gpt-6.1-terra", "lfm-3-1.7b-free", "gpt-6.2-sol", "step-5"]
+)
 def test_model_manager_resolves_central_alias_exactly(alias):
     expected_model_id = settings.model.openrouter_models[alias]
 

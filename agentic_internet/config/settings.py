@@ -25,7 +25,7 @@ class ModelConfig(BaseModel):
     max_tokens: int = Field(default=2048, description="Maximum tokens for generation")
     top_p: float = Field(default=0.95, description="Top-p sampling parameter")
 
-    # Model provider configurations (refreshed from OpenRouter snapshot on 2026-11-09)
+    # Model provider configurations (refreshed from OpenRouter snapshot on 2026-12-05)
     openrouter_models: dict[str, str] = Field(
         default={
             # Anthropic
@@ -49,25 +49,24 @@ class ModelConfig(BaseModel):
             "gpt-6.1-terra": "openrouter/openai/gpt-6.1-terra",
             "gpt-6.1-sol": "openrouter/openai/gpt-6.1-sol",
             "gpt-6-luna": "openrouter/openai/gpt-6-luna",
+            "gpt-6.2-sol": "openrouter/openai/gpt-6.2-sol",
             # Google
             "gemini-3.5-flash": "openrouter/google/gemini-3.5-flash",
             "gemini-3.1-flash-lite": "openrouter/google/gemini-3.1-flash-lite",
             "gemini-3-flash": "openrouter/google/gemini-3-flash-preview",
-            "gemini-2.5-pro": "openrouter/google/gemini-2.5-pro",
-            "gemini-2.5-flash": "openrouter/google/gemini-2.5-flash",
             "gemini-4-argon": "openrouter/google/gemini-4-argon",
+            "gemini-4-hydrogen": "openrouter/google/gemini-4-hydrogen",
+            "gemini-4-neon": "openrouter/google/gemini-4-neon",
             # DeepSeek
             "deepseek-v3.2": "openrouter/deepseek/deepseek-v3.2",
             "deepseek-r1": "openrouter/deepseek/deepseek-r1-0528",
             "deepseek-v4.1-flash": "openrouter/deepseek/deepseek-v4.1-flash-1017",
             # xAI
             "grok-4.3": "openrouter/x-ai/grok-4.3",
-            "grok-build-0.1": "openrouter/x-ai/grok-build-0.1",
             # Mistral
             "mistral-medium-3.5": "openrouter/mistralai/mistral-medium-3-5",
             "devstral-2": "openrouter/mistralai/devstral-2512",
             "mistral-large": "openrouter/mistralai/mistral-large-2512",
-            "mistral-medium-3.1": "openrouter/mistralai/mistral-medium-3.1",
             "mistral-small": "openrouter/mistralai/mistral-small-3.2-24b-instruct",
             "mistral-large-4": "openrouter/mistralai/mistral-large-4-0",
             # Qwen
@@ -76,12 +75,13 @@ class ModelConfig(BaseModel):
             "qwen3-coder-next": "openrouter/qwen/qwen3-coder-next",
             "qwen3.7-max": "openrouter/qwen/qwen3.7-max",
             "qwen3.8-max-prime": "openrouter/qwen/qwen3.8-max-prime",
+            "qwen4-max": "openrouter/qwen/qwen4-max",
+            "qwen4-35b-a3b": "openrouter/qwen/qwen4-35b-a3b",
             # Meta
             "llama-4-maverick": "openrouter/meta-llama/llama-4-maverick",
             "llama-4-scout": "openrouter/meta-llama/llama-4-scout",
             # MoonshotAI
             "kimi-k2.5": "openrouter/moonshotai/kimi-k2.5",
-            "kimi-k2": "openrouter/moonshotai/kimi-k2",
             "kimi-k3.1-pro": "openrouter/moonshotai/kimi-k3.1-pro",
             # Perplexity
             "sonar-pro": "openrouter/perplexity/sonar-pro",
@@ -90,18 +90,25 @@ class ModelConfig(BaseModel):
             "sonar-deep-research": "openrouter/perplexity/sonar-deep-research",
             # MiniMax
             "minimax-m3.1-flash": "openrouter/minimax/minimax-m3.1-flash",
+            "minimax-m4": "openrouter/minimax/minimax-m4",
             # Other agentic / multimodal models
             "step-3.7-flash": "openrouter/stepfun/step-3.7-flash",
-            "step-5-preview": "openrouter/stepfun/step-5-preview",
+            "step-5": "openrouter/stepfun/step-5",
             "perceptron-mk1": "openrouter/perceptron/perceptron-mk1",
             "perceptron-mk1.5": "openrouter/perceptron/perceptron-mk1.5",
             "glm-5.3-prime": "openrouter/z-ai/glm-5.3-prime",
+            "glm-5.4": "openrouter/z-ai/glm-5.4",
             "command-a-plus": "openrouter/cohere/command-a-plus",
-            "solar-mini4": "openrouter/upstage/solar-mini4",
+            "solar-mini-4.5": "openrouter/upstage/solar-mini-4-5",
             "lfm-3-1.7b": "openrouter/liquid/lfm-3-1.7b",
             "lfm-3-1.7b-free": "openrouter/liquid/lfm-3-1.7b:free",
             "nemotron-3.5-super-vl-free": "openrouter/nvidia/nemotron-3.5-super-vl:free",
             "hy4": "openrouter/tencent/hy4",
+            "hy4-flash": "openrouter/tencent/hy4-flash",
+            "ergo-1.0": "openrouter/amazon/ergo-1.0",
+            "inkling-2-mini": "openrouter/thinkingmachines/inkling-2-mini",
+            "flint-v1.1-free": "openrouter/recursive/flint-v1.1:free",
+            "ernie-5.5-flash-free": "openrouter/baidu/ernie-5.5-flash-preview:free",
             "particle-1": "openrouter/particle-ai/particle-1",
             "openrouter-auto": "openrouter/openrouter/auto",
             "openrouter-auto-code": "openrouter/openrouter/auto-code",
