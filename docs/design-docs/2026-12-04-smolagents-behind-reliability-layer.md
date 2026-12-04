@@ -13,55 +13,106 @@ phase: RTM-0
 
 **Proposed.** Drafted as part of RTM-0 of the
 [Evaluation-Driven Agent Runtime Modernization](../exec-plans/active/2026-12-04-evaluation-driven-agent-runtime.md)
-roadmap. It becomes **accepted** when a maintainer approves it and the RTM-0
-characterization tests land. Until then, it constrains planning only; no runtime
-code changes because of it.
+roadmap. It becomes **accepted** when a maintainer approves it (tracked as
+`agentic-internet-8xh`). The RTM-0 characterization tests it called for have
+landed; tests that pinned pre-merge `InternetAgent` behavior must be reconciled
+with the fixes from PR #7. Until acceptance, it constrains planning only; no
+runtime code changes because of it.
+
+> **Context refreshed (2026-12-04)** after merging upstream PR #7
+> (stabilization baseline, upstream plans 001–005) at merge commit `55566a7`.
+> Code citations now point at the merged code. Defects that PR #7 fixed are
+> recorded as fixed rather than as current evidence. The Decision, the rejected
+> alternatives, and the proposed status are unchanged.
 
 ## Context
 
 Agentic Internet grew from experiments into several execution paths that share
-SmolAgents but not lifecycle semantics. As of commit `bb2dcd0`:
+SmolAgents but not lifecycle semantics. This ADR was first drafted against
+commit `bb2dcd0`. The evidence below was re-verified at merge commit `55566a7`.
 
-- **Run limits differ by agent type.** `InternetAgent` stores `max_iterations`
-  and `planning_enabled`, but the default `ToolCallingAgent` receives neither
-  ([internet_agent.py:93-119](../../agentic_internet/agents/internet_agent.py#L93-L119)).
+Upstream PR #7 fixed several local contracts with targeted patches:
+
+- `InternetAgent` now passes `max_steps` and `planning_interval` to both
+  `ToolCallingAgent` and `CodeAgent`, and an explicit `tools=[]` stays empty
+  ([internet_agent.py:66](../../agentic_internet/agents/internet_agent.py#L66),
+  [internet_agent.py:93-126](../../agentic_internet/agents/internet_agent.py#L93-L126)).
+- Upstream Plan 004 split the 1,387-line `multi_model_serpapi.py`; it is now
+  a compatibility re-export of the `agents/multi_model/` package
+  ([multi_model_serpapi.py](../../agentic_internet/agents/multi_model_serpapi.py)).
+- `ModelManager` resolves explicit central aliases exactly.
+- LiteLLM is upgraded to 1.108.3, and CI pins setup-uv v10.3.3 by SHA with uv
+  0.13.7.
+
+PR #7 explicitly left execution lifecycle, cancellation, concurrent-execution
+safety, provider timeout policy, and model-registry consolidation as follow-ups
+([CODEBASE_STATUS.md](../CODEBASE_STATUS.md#L28-L33),
+[PLANS.md](../PLANS.md#L38)). As of `55566a7`, these problems remain:
+
+- **Run limits are not policy-driven across paths.** `InternetAgent` is now
+  consistent (fixed upstream in PR #7). Multi-model workers still ignore recipe
+  limits: `CodeAgent` workers get a hardcoded `max_steps=20`, and
+  `ToolCallingAgent` workers get the SmolAgents default
+  ([system.py:210-233](../../agentic_internet/agents/multi_model/system.py#L210-L233)).
+  On the SmolAgents-backed paths, reaching max steps still returns an ordinary
+  answer rather than a distinct state, because `return_full_result` is unused.
 - **Failures are encoded as ordinary strings.** Agent and worker exceptions are
   returned as text
-  ([internet_agent.py:156-184](../../agentic_internet/agents/internet_agent.py#L156-L184),
+  ([internet_agent.py:177-191](../../agentic_internet/agents/internet_agent.py#L177-L191),
   [basic_agent.py:65-66](../../agentic_internet/agents/basic_agent.py#L65-L66),
-  [multi_model_serpapi.py:806-814](../../agentic_internet/agents/multi_model_serpapi.py#L806-L814)),
+  [multi_model/tools.py:433-441](../../agentic_internet/agents/multi_model/tools.py#L433-L441)),
   so callers, the CLI, and coordinating agents cannot tell success from failure.
 - **Timeouts do not stop work.** The multi-model workflow wraps a synchronous run
   in `asyncio.wait_for(asyncio.to_thread(...))`; cancelling the await leaves the
-  thread running
-  ([multi_model_serpapi.py:1337-1363](../../agentic_internet/agents/multi_model_serpapi.py#L1337-L1363)).
-- **Declared controls are not enforced.** Required workers can be silently
-  skipped
-  ([multi_model_serpapi.py:1049-1051](../../agentic_internet/agents/multi_model_serpapi.py#L1049-L1051),
-  [multi_model_serpapi.py:1239-1243](../../agentic_internet/agents/multi_model_serpapi.py#L1239-L1243)),
-  and the CLI accepts `--workers` but never forwards it
-  ([cli.py:158-203](../../agentic_internet/cli.py#L158-L203)).
-- **Model resolution is duplicated.** `ModelManager` keeps its own catalog and
-  role mapping alongside settings and `initialize_model()`
-  ([multi_model_serpapi.py:38-192](../../agentic_internet/agents/multi_model_serpapi.py#L38-L192),
-  [model_utils.py:66-128](../../agentic_internet/utils/model_utils.py#L66-L128)).
-- **Run state is shared.** Tools mutate the orchestrator's current-run context,
-  which each new run overwrites
-  ([multi_model_serpapi.py:1217-1219](../../agentic_internet/agents/multi_model_serpapi.py#L1217-L1219)).
+  thread running. The timeout message also interpolates `timeout` rather than
+  `effective_timeout`, so it reports `None` when a caller passes no timeout
+  and the recipe default applies
+  ([system.py:423-446](../../agentic_internet/agents/multi_model/system.py#L423-L446)).
+- **Declared controls are not enforced.** Workers declared `required` can be
+  skipped with only a log message
+  ([use_cases.py:21](../../agentic_internet/agents/use_cases.py#L21),
+  [system.py:136-138](../../agentic_internet/agents/multi_model/system.py#L136-L138),
+  [system.py:246-247](../../agentic_internet/agents/multi_model/system.py#L246-L247),
+  [system.py:326-330](../../agentic_internet/agents/multi_model/system.py#L326-L330)).
+  The `multi` CLI command accepts `--workers` but never forwards it
+  ([cli.py:184-229](../../agentic_internet/cli.py#L184-L229)).
+- **Model resolution is still split.** Upstream Plan 002 made `ModelManager`
+  resolve explicit central aliases first
+  ([model_manager.py:79-92](../../agentic_internet/agents/multi_model/model_manager.py#L79-L92)).
+  `ModelManager` still eagerly builds its own hardcoded model suite and keeps
+  legacy name and role mappings with fallback
+  ([model_manager.py:19-72](../../agentic_internet/agents/multi_model/model_manager.py#L19-L72),
+  [model_manager.py:94-186](../../agentic_internet/agents/multi_model/model_manager.py#L94-L186)).
+  These sit alongside the settings catalog and `initialize_model()`
+  ([model_utils.py:66-128](../../agentic_internet/utils/model_utils.py#L66-L128)).
+- **Run state is shared.** Search tools hold a back-reference to the system
+  and mutate its current-run context, which each new run overwrites
+  ([multi_model/tools.py:86-107](../../agentic_internet/agents/multi_model/tools.py#L86-L107),
+  [system.py:304-306](../../agentic_internet/agents/multi_model/system.py#L304-L306)).
 - **There is no evaluation harness.** Tests pin wiring with fakes; no versioned
   outcome datasets, trajectory replay, or single- versus multi-agent comparison
   exist.
 
-The baseline is otherwise healthy: 198 tests pass, Ruff and mypy are clean, and
-`uv.lock` resolves SmolAgents **1.21.2**, although
-[pyproject.toml](../../pyproject.toml#L8) allows `smolagents>=0.1.0`.
+The baseline is otherwise healthy. At `bb2dcd0`, 198 tests passed and Ruff and
+mypy were clean. The post-merge test count is recorded in the roadmap's
+Progress Log. RTM-0 raised the floor to `smolagents[mcp]>=1.21.2`
+([pyproject.toml](../../pyproject.toml#L12)), and CI installs from the lockfile
+([ci.yml](../../.github/workflows/ci.yml#L26-L27)). `uv.lock` still resolves
+SmolAgents **1.21.2** ([uv.lock](../../uv.lock#L2996-L2997)). PR #7 changed only
+LiteLLM among direct dependencies.
 
-Inspection of the installed 1.21.2 API shows that most missing reliability
-features already exist in SmolAgents and are simply unused here:
-`max_steps`, `planning_interval`, `step_callbacks`, `final_answer_checks`,
-`managed_agents` (with `name`/`description`/`provide_run_summary`),
-`return_full_result`, and `RunResult` carrying `output`, `state`
-(`success` | `max_steps_error`), `messages`, `token_usage`, and `timing`.
+Inspection of the installed 1.21.2 API (re-checked after the merge) shows that
+most missing reliability features already exist in SmolAgents. Since PR #7,
+`InternetAgent` uses `max_steps` and `planning_interval`, but multi-model
+workers still do not take their limits from recipes. These features remain
+unused here:
+
+- `step_callbacks`
+- `final_answer_checks`
+- `managed_agents` (with `name`/`description`/`provide_run_summary`)
+- `return_full_result`
+- `RunResult`, which carries `output`, `state` (`success` |
+  `max_steps_error`), `messages`, `token_usage`, and `timing`
 
 The problem is therefore **inconsistent use of the framework and absent
 project-level contracts**, not a missing framework capability.
@@ -136,9 +187,10 @@ engine, or write a bespoke agent loop.
   - SmolAgents 1.21.2 already provides the needed hooks (step callbacks, full
     run results, final-answer checks, managed agents, planning intervals).
   - A rewrite touches every agent, the CLI, all tools built on `smolagents.Tool`,
-    Code Mode, MCP integration, and the public import surface at once. There are
-    no characterization tests yet to prove parity, making regressions likely to
-    go unnoticed.
+    Code Mode, MCP integration, and the public import surface at once. The
+    characterization and regression tests from RTM-0 and PR #7 pin the current
+    paths. A rewrite would replace all of those paths at once, so every one of
+    them would need new parity evidence before any could ship.
   - It adds a new core dependency, which
     [AGENTS.md](../../AGENTS.md) treats as an ask-for-help trigger, and it
     conflicts with the no-big-bang-rewrite constraint in the roadmap.
@@ -184,6 +236,13 @@ Patch individual bugs (pass `max_steps`, fix the timeout message, forward
   retry semantics, so fixes would drift again and stay unobservable. The
   individual fixes are still valuable and will be delivered as part of the
   layer's characterization and migration phases.
+- **Evidence since drafting:** upstream PR #7 applied targeted fixes. It made
+  `InternetAgent` forward `max_steps` and planning and fixed several local
+  contracts. Lifecycle semantics stayed out of scope. String-encoded failures,
+  the non-stopping timeout and its message, unenforced required workers, the
+  unforwarded `--workers` option, and shared run state all remain. Upstream
+  lists lifecycle and cancellation as follow-ups that need design
+  ([CODEBASE_STATUS.md](../CODEBASE_STATUS.md#L28-L33)).
 
 ## Consequences
 

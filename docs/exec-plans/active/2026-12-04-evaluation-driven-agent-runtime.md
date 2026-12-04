@@ -26,30 +26,51 @@ single-agent baseline before it is expanded.
 
 ## Current Evidence
 
-The repository is clean at `bb2dcd0`. The baseline measured on 2026-12-04 is:
+This plan was written against `bb2dcd0`. Its evidence was re-verified on
+2026-12-04 at merge commit `55566a7`, after merging upstream PR #7
+(stabilization baseline, upstream plans 001–005; see
+[PLANS.md](../../PLANS.md#L30-L38)). File paths in the table are relative to
+`agentic_internet/` unless they start with `tests/`, `pyproject.toml`, or
+`.github/`.
+
+Pre-merge baseline measured at `bb2dcd0`:
 
 - `198 passed` in 3.75 seconds; total line coverage is 51%.
 - Ruff lint/format and mypy pass.
-- The golden-principles check fails only because `docs/exec-plans/active/` does
-  not yet exist; creating this plan resolves that structural failure.
-- Installed SmolAgents is 1.21.2, while `pyproject.toml` permits any version
+- The golden-principles check failed only because `docs/exec-plans/active/` did
+  not exist. This plan and upstream Plan 001 (`.gitkeep`) resolved that.
+- Installed SmolAgents was 1.21.2, while `pyproject.toml` permitted any version
   from 0.1.0 onward.
-- There is no first-party `evals/` or `experiments/` tree.
+- There is no first-party `evals/` or `experiments/` tree. This is still true
+  at `55566a7`.
+
+Post-merge state at `55566a7`:
+
+- The SmolAgents floor is `smolagents[mcp]>=1.21.2` (RTM-0 slice 3), and
+  `uv.lock` still resolves 1.21.2. The installed API still provides
+  `max_steps`, `planning_interval`, `step_callbacks`, `final_answer_checks`,
+  `managed_agents`, `name`/`description`/`provide_run_summary`,
+  `return_full_result`, and `RunResult(output, state, messages, token_usage,
+  timing)`.
+- LiteLLM is 1.108.3 (upstream Plan 005).
+- The post-merge test count and gate results are recorded by the integrator in
+  the Progress Log. This refresh records no new numbers.
 
 | Evidence | Why it matters |
 |----------|----------------|
-| `agents/internet_agent.py:39-40,57-59,93-119` | `max_iterations` and `planning_enabled` are stored, but the default `ToolCallingAgent` receives neither `max_steps` nor a planning interval. Runtime limits differ by agent type. |
-| `agents/internet_agent.py:156-184` and `agents/basic_agent.py:23-66` | Model and execution failures become strings, so callers cannot reliably distinguish success, model failure, tool failure, or partial completion. |
-| `agents/multi_model_serpapi.py:1337-1363` | A timeout wraps `asyncio.to_thread`; timing out the await does not kill the underlying thread. The timeout error also interpolates `timeout` instead of `effective_timeout`, which can report `None` for a recipe-provided timeout. |
-| `agents/multi_model_serpapi.py:38-192` | `ModelManager` eagerly constructs a large provider suite and maintains a second model catalog/role mapping separate from `config/settings.py` and `utils/model_utils.py`. |
-| `agents/multi_model_serpapi.py:403-469,957-972,1217-1219` | Search tools hold a back-reference to the whole system and mutate shared memory/current task state. A new run overwrites that state and uses second-resolution IDs, so overlapping runs can contaminate each other's metrics and traces. |
-| `agents/use_cases.py:20-21,40-44`, `agents/multi_model_serpapi.py:1049-1051,1123-1146,1239-1243`, and `cli.py:148-203` | Required-worker degradation, per-worker limits, and routing policy are not enforced, while the CLI's `--workers` value is never forwarded. Declared controls can differ from actual execution and spend. |
-| `agents/multi_model_serpapi.py:795-814,1036-1157` | A custom `AgentTool` reimplements delegation even though SmolAgents 1.21.2 supports managed agents, full run results, step callbacks, and final-answer checks. Failures are again converted to text. |
-| `agents/multi_model_serpapi.py:280-310` | Context "compression" replaces content with a count marker and resets an estimated token count; it does not produce a faithful summary or a resumable checkpoint. |
+| `agents/internet_agent.py:66,93-126` | **Fixed upstream in PR #7 (Plan 001).** Both `ToolCallingAgent` and `CodeAgent` now receive `max_steps=max_iterations` and `planning_interval` (1 or `None`), and `tools=[]` stays empty. What remains for this plan: max-steps exhaustion is still returned as an ordinary answer. |
+| `agents/multi_model/system.py:210-233,403-421` | Multi-model run limits are not policy-driven. `CodeAgent` workers get a hardcoded `max_steps=20`, `ToolCallingAgent` workers get the SmolAgents default, and only the orchestrator uses `recipe.max_steps`. |
+| `agents/internet_agent.py:177-191` and `agents/basic_agent.py:23-66` | Model and execution failures become strings, so callers cannot reliably distinguish success, model failure, tool failure, or partial completion. |
+| `agents/multi_model/system.py:423-446` | A timeout wraps `asyncio.to_thread`; timing out the await does not kill the underlying thread. The timeout error also interpolates `timeout` instead of `effective_timeout`, so it reports `None` when a library caller relies on the recipe timeout. The `multi` CLI passes `recipe.timeout_seconds` explicitly (`cli.py:222-229`). |
+| `agents/multi_model/model_manager.py:19-186` | **Partially addressed upstream (Plan 002).** Explicit central aliases now resolve exactly first (`79-92`). `ModelManager` still eagerly constructs a hardcoded provider suite (`19-72`). It also keeps legacy name/role mappings and fallback (`94-186`) separate from `config/settings.py` and `utils/model_utils.py:66-128`. |
+| `agents/multi_model/tools.py:30-107`, `agents/multi_model/system.py:44-73,304-306` | Search tools hold a back-reference to the whole system and mutate shared memory and current-task state. A new run overwrites that state and uses second-resolution IDs, so overlapping runs can contaminate each other's metrics and traces. |
+| `agents/use_cases.py:20-21,40-44`, `agents/multi_model/system.py:136-138,246-247,326-330`, and `cli.py:174-229,258-293` | Required-worker degradation, per-worker limits, and routing policy are not enforced. `routing_policy` appears only in the orchestrator prompt and the use-case summary. The `multi` command's `--workers` value is never forwarded, and the `orchestrate` command's `--workers` list is only echoed and saved. Declared controls can differ from actual execution and spend. |
+| `agents/multi_model/tools.py:422-441` and `agents/multi_model/system.py:123-247` | A custom `AgentTool` reimplements delegation even though SmolAgents 1.21.2 supports managed agents, full run results, step callbacks, and final-answer checks. Failures are again converted to text. |
+| `agents/multi_model/context.py:12-40` | Context "compression" replaces content with a count marker and resets an estimated token count; it does not produce a faithful summary or a resumable checkpoint. |
 | `agents/search_orchestrator.py:122-406` | A separate orchestrator implements its own concurrency, prompt routing, history, result aggregation, and an async wrapper marked experimental. |
 | `agents/use_cases.py:32-67` and `agents/orchestration_runtime.py:27-123` | Typed recipes and tool resolution are a good foundation, but they describe configuration rather than a shared execution lifecycle. |
 | `tests/test_orchestration_runtime.py` and `tests/test_search_orchestrator.py` | Existing tests pin helper and procedure behavior with fakes; there is no versioned outcome dataset, trajectory replay, model/prompt comparison, or cost/latency regression report. |
-| `pyproject.toml:7-31` and `.github/workflows/ci.yml:24-37` | Broad dependency floors do not encode the tested SmolAgents API, and CI installs without `--locked`; runtime API drift can enter without an intentional migration. |
+| `pyproject.toml:11-35` and `.github/workflows/ci.yml:16-27` | **Done.** RTM-0 slice 3 raised the SmolAgents floor (line 12) and made CI install with `uv sync --locked` (line 27). Upstream Plan 005 upgraded LiteLLM to `>=1.108.3,<2` (line 31), pinned setup-uv v10.3.3 by full SHA, and pinned uv 0.13.7 (lines 17-19). Other direct dependencies keep broad floors, so future upgrades remain intentional lockfile changes. |
 
 ## Design Decisions
 
@@ -120,7 +141,9 @@ exit codes; they do not infer failure by parsing output strings.
       deprecation/release plan.
 - [ ] `max_iterations` and planning configuration have consistent, tested
       behavior for both `ToolCallingAgent` and `CodeAgent`; max-steps exhaustion
-      is not reported as success.
+      is not reported as success. (`InternetAgent` forwarding was delivered
+      upstream in PR #7 and is covered by `tests/test_internet_agent.py`;
+      recipe-driven worker limits and the max-steps terminal state remain.)
 - [ ] Timeout behavior is truthful: per-tool deadlines and cooperative
       cancellation at step boundaries are tested, and documentation states
       that cancelling `asyncio.to_thread()` does not forcibly stop running
@@ -159,9 +182,13 @@ exit codes; they do not infer failure by parsing output strings.
       without external credentials; external-service tests use `integration`.
 - [ ] Model construction is lazy and uses one configuration-driven registry;
       `ModelManager` and `initialize_model()` become adapters rather than
-      competing sources of model truth.
+      competing sources of model truth. (Upstream Plan 002 added exact
+      central-alias resolution in `ModelManager`; eager construction and the
+      legacy name/role mappings remain.)
 - [ ] CI uses the lockfile, deterministic offline tests stay credential-free,
       live tests are marked `integration`, and existing quality gates pass.
+      (Lockfile install is done by RTM-0 slice 3. The setup-uv SHA pin, uv
+      0.13.7, and the LiteLLM 1.108.3 upgrade are done upstream in Plan 005.)
 - [ ] `ARCHITECTURE.md`, `DESIGN.md`, `RELIABILITY.md`, `SECURITY.md`,
       `QUALITY_SCORE.md`, README usage, and this plan are updated as phases
       land. Any new dependency or public interface change stops for review.
@@ -279,6 +306,18 @@ is called out in the ADR rather than hidden in a refactor.
 
 Rollback: revert only the dependency/CI commit or characterization commit. No
 production runtime path has changed yet.
+
+Post-merge note (`55566a7`): upstream PR #7 also replaced class-based Pydantic
+`Config` with `ConfigDict`. It made `InternetAgent` forward `max_steps` and
+`planning_interval` to both agent types and honor `tools=[]`. It also replaced
+the setup-uv pin with v10.3.3 and uv 0.13.7. RTM-0 characterization tests that
+pinned the pre-merge `InternetAgent` behavior (now in
+`tests/test_internet_agent_characterization.py`; upstream owns
+`tests/test_internet_agent.py`) must be reconciled with the fixed behavior. The
+behaviors that the other RTM-0 characterization tests pin are still present
+in the merged code: the timeout message, string failures, skipped required
+workers, the unforwarded `--workers`, and shared run state. This note covers
+code behavior only, not post-merge test results.
 
 ### RTM-1 — Introduce typed run and event contracts
 
@@ -432,9 +471,20 @@ Scope:
   `max_workers`. For `coordinator_delegates`, expose only legal typed worker
   actions and enforce required-worker degradation, per-worker limits, attempts,
   and budgets in the runner rather than relying on prompt instructions.
-- Split `multi_model_serpapi.py` by responsibility only after characterization
-  and eval gates pass: provider tools, context/history, model registry adapter,
-  and orchestration facade. Preserve imports through re-exports.
+- Build on the existing package split. Upstream Plan 004 already decomposed
+  `multi_model_serpapi.py` into `agents/multi_model/` and kept the original
+  module as a thin compatibility re-export:
+  - `model_manager.py`
+  - `schemas.py`
+  - `context.py`
+  - `tools.py`
+  - `system.py`
+
+  Put the model-registry adapter behind `model_manager.py`, runner integration
+  in `system.py`, run-scoped context policy in `context.py`, and typed
+  tool/worker outcomes in `tools.py`. Add no logic to the compatibility module.
+  Keep it until a deliberate major-version migration. See the
+  [completed split plan](../completed/2026-11-09-split-multi-model.md).
 - Replace marker-only context compression with bounded, explicit context policy.
   Do not call it a checkpoint or summary unless content is actually preserved
   or summarized and tested.
@@ -442,9 +492,11 @@ Scope:
   workers. Record quality/latency/cost tradeoffs in the plan.
 
 Gate: recipe construction, delegation, fallback, max steps, timeout, event
-correlation, legacy JSON serialization, and offline outcome evals pass. The
-1,363-line module is either decomposed behind stable imports or a documented
-reason blocks decomposition safely.
+correlation, legacy JSON serialization, and offline outcome evals pass.
+Original-path imports from `agentic_internet.agents.multi_model_serpapi` keep
+object identity with `agentic_internet.agents.multi_model`
+(`tests/test_multi_model_package.py`). New behavior lives in the owning
+package modules, not in the compatibility shim.
 
 Rollback: use the legacy multi-model facade and model registry. Keep new and
 old paths isolated so rollback does not affect single-agent execution.
@@ -477,6 +529,10 @@ Scope:
   migration and allowing explicit opt-in to the new runner per phase.
 - Switch defaults only after offline parity plus a reviewed live eval report.
   Keep a one-release rollback switch before considering legacy deletion.
+- Build on what is already in place rather than redoing it. RTM-0 slice 3 added
+  locked CI installs and SHA-pinned actions. Upstream Plan 005 pinned setup-uv
+  v10.3.3 by full SHA with uv 0.13.7, upgraded LiteLLM to 1.108.3, and added a
+  CI-pin regression test (`tests/test_ci_security.py`).
 - Split CI into hermetic unit, deterministic trajectory, local-process
   integration, provider-contract replay, and opt-in/scheduled live eval lanes.
   Add package-build/CLI smoke checks and a Python 3.11 plus newest-supported
@@ -581,3 +637,4 @@ Consulted through Exa on 2026-12-04:
 | 2026-12-04 | RTM-0 slice 1: added fake-only characterization tests (`tests/test_internet_agent.py`, `tests/test_cli_characterization.py`, `tests/test_multi_model_characterization.py`) pinning InternetAgent construction (ToolCallingAgent gets no max_steps/planning; CodeAgent gets max_steps only), error-string returns, stateless chat turns, research shape/depth fallback, CLI exit 0 on error strings, `--output`, unforwarded `--workers`, recipe timeout/use-case passthrough, multi-model no-worker/timeout ("None" seconds) JSON errors, AgentTool failure-as-evidence, unenforced required workers, shared `current_task_context`, and keyless ModelManager. Known defects are tagged with their target phase; no source changed. |
 | 2026-12-04 | RTM-0 slice 2: added hermetic test fixtures in `tests/conftest.py` (dotenv loading disabled and provider/MCP env vars cleared before the package import, import-time settings cache dir redirected to a temp dir, stdlib socket guard blocking non-loopback connections and DNS for non-`integration` tests, opt-in `fresh_settings`) plus real local stdio MCP lifecycle tests against `tests/fixtures/mcp_echo_server.py` (start, list, call, shutdown, no leaked process; ~1s, default lane). No source or dependency changes; `--strict-markers` enabled. Direct `Settings()` calls in tests still create `~/.cache/agentic_internet` (source fix deferred to RTM-1). |
 | 2026-12-04 | RTM-0 integrated: slices 1-3 merged on `rtm-0/runtime-modernization`; combined suite 273 passed with zero deprecation warnings, Ruff, mypy, lock check, and golden principles clean. Follow-ups filed: ADR approval (agentic-internet-8xh), lazy Settings cache dir to remove the conftest `Path.home` patch (agentic-internet-0m2), CI uv version pin (agentic-internet-5d8), RTM-1 child plan (agentic-internet-0za). |
+| 2026-12-04 | Evidence refresh after merging upstream PR #7 (stabilization baseline, plans 001–005) at `55566a7`. Re-verified every code citation in this roadmap and the ADR against the merged code. Citations now point to `agents/multi_model/{system,tools,context,model_manager}.py` and current `cli.py`/`internet_agent.py` lines. `InternetAgent` `max_steps`/`planning_interval` forwarding and `tools=[]` are marked fixed upstream. CI lockfile/uv pin and LiteLLM 1.108.3 are marked done; follow-up agentic-internet-5d8 is superseded by Plan 005. ModelManager duplication is marked partially addressed (Plan 002 exact aliases). These remain current: timeout message uses `timeout`, `wait_for(to_thread)`, string failures, silently skipped required workers, unforwarded `--workers`, and shared `current_task_context`. RTM-6 now builds on the Plan 004 package split instead of splitting the module. SmolAgents 1.21.2 API re-inspected. ADR status stays proposed and its decision is unchanged. Post-merge test count: to be recorded by the integrator. Docs only. |
