@@ -301,7 +301,7 @@ def orchestrate(
 
 @app.command()
 def tools(
-    list_tools: bool = typer.Option(True, "--list", "-l", help="List available tools"),
+    list_tools: bool = typer.Option(True, "--list/--no-list", "-l", help="List available tools"),
     multi_model: bool = typer.Option(False, "--multi", "-m", help="Show multi-model tools"),
     use_cases: bool = typer.Option(False, "--use-cases", help="Show multi-model use-case recipes"),
 ):
@@ -461,7 +461,7 @@ STATIC_MODEL_CATALOG: dict[str, list[dict[str, Any]]] = {
 
 @app.command()
 def models(
-    list_all: bool = typer.Option(True, "--list", "-l", help="List all available models"),
+    list_all: bool = typer.Option(True, "--list/--no-list", "-l", help="List all available models"),
     category: str | None = typer.Option(
         None, "--category", "-c", help="Filter by category: general, news, research, code"
     ),
