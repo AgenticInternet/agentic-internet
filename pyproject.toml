@@ -9,7 +9,7 @@ description = "An intelligent agent system powered by smolagents for autonomous 
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "smolagents[mcp]>=0.1.0",
+    "smolagents[mcp]>=1.21.2",
     "transformers>=4.40.0",
     "huggingface-hub>=0.23.0",
     "torch>=2.0.0",
@@ -104,6 +104,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+addopts = "--strict-markers"
 markers = [
-    "integration: marks tests that require external services (deselect with '-m \"not integration\"')",
+    "integration: marks tests that require external services (deselect with '-m \"not integration\"'); exempt from the default-lane outbound network guard in tests/conftest.py",
 ]

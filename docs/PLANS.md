@@ -6,7 +6,7 @@ Exec-plans capture non-trivial work before implementation and preserve handoff c
 
 | Plan | Area | Depends on | Status |
 |------|------|------------|--------|
-| _None_ | - | - | - |
+| [Evaluation-Driven Agent Runtime Modernization](exec-plans/active/2026-12-04-evaluation-driven-agent-runtime.md) | Agent execution, orchestration, observability, and evaluation | 001–005 | proposed |
 
 ## Status Maps
 
