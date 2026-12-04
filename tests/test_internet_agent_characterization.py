@@ -85,23 +85,29 @@ class TestAgentConstruction:
         assert isinstance(agent.agent, _RecordingToolCallingAgent)
         assert _RecordingCodeAgent.instances == []
 
-    def test_tool_calling_agent_does_not_receive_max_steps_or_planning(self, patched_agent_classes):
+    # The max_steps/planning_interval values (including planning_enabled=False -> None) and the
+    # ``tools=[]`` handling are covered by upstream tests/test_internet_agent.py. The tests below
+    # add the exact constructor contract (no other kwargs, identity of tools/model, imports).
+
+    def test_tool_calling_agent_receives_exact_controls(self, patched_agent_classes):
         tools = [_FakeTool()]
         agent = InternetAgent(tools=tools, verbose=False, max_iterations=3, planning_enabled=True)
 
         recorded = agent.agent
         assert isinstance(recorded, _RecordingToolCallingAgent)
-        # RTM-characterization: current behavior; expected to change in RTM-5
-        # max_iterations and planning_enabled are stored but never forwarded to ToolCallingAgent,
-        # so the default agent path runs with SmolAgents' own max_steps and no planning interval.
-        assert set(recorded.kwargs) == {"tools", "model"}
+        # Fixed upstream in PR #7 (stabilization baseline): max_iterations and planning_enabled
+        # are now forwarded to ToolCallingAgent as max_steps and planning_interval.
+        assert recorded.kwargs == {
+            "tools": tools,
+            "model": patched_agent_classes["model"],
+            "max_steps": 3,
+            "planning_interval": 1,
+        }
         assert recorded.kwargs["tools"] is tools
         assert recorded.kwargs["model"] is patched_agent_classes["model"]
         assert recorded.args == ()
-        assert agent.max_iterations == 3
-        assert agent.planning_enabled is True
 
-    def test_code_agent_receives_max_steps_but_not_planning(self, patched_agent_classes):
+    def test_code_agent_receives_exact_controls_and_imports(self, patched_agent_classes):
         agent = InternetAgent(
             tools=[_FakeTool()],
             verbose=False,
@@ -114,22 +120,31 @@ class TestAgentConstruction:
         recorded = agent.agent
         assert isinstance(recorded, _RecordingCodeAgent)
         assert _RecordingToolCallingAgent.instances == []
+        # Fixed upstream in PR #7 (stabilization baseline): planning_enabled now becomes
+        # planning_interval for CodeAgent as well.
+        assert set(recorded.kwargs) == {
+            "tools",
+            "model",
+            "max_steps",
+            "planning_interval",
+            "additional_authorized_imports",
+        }
         assert recorded.kwargs["max_steps"] == 4
-        # RTM-characterization: current behavior; expected to change in RTM-5
-        # planning_enabled is not translated into a planning_interval for CodeAgent either.
-        assert set(recorded.kwargs) == {"tools", "model", "max_steps", "additional_authorized_imports"}
+        assert recorded.kwargs["planning_interval"] == 1
         imports = recorded.kwargs["additional_authorized_imports"]
         assert imports[-1] == "bs4"
         assert {"pandas", "numpy", "json", "requests", "math"} <= set(imports)
 
-    def test_empty_tools_list_falls_back_to_default_tools(self, patched_agent_classes, monkeypatch):
+    def test_tools_none_loads_default_tools(self, patched_agent_classes, monkeypatch):
         sentinel_tools = [_FakeTool()]
         monkeypatch.setattr(InternetAgent, "_get_default_tools", lambda self: sentinel_tools)
 
-        agent = InternetAgent(tools=[], verbose=False)
+        agent = InternetAgent(tools=None, verbose=False)
 
-        # An explicit empty list is falsy, so defaults are loaded instead.
+        # Fixed upstream in PR #7 (stabilization baseline): only ``tools=None`` loads defaults;
+        # an explicit ``tools=[]`` is honored (asserted in upstream tests/test_internet_agent.py).
         assert agent.tools is sentinel_tools
+        assert agent.agent.kwargs["tools"] is sentinel_tools
 
     def test_missing_model_raises_model_initialization_error(self, monkeypatch):
         monkeypatch.setattr(internet_agent_module, "initialize_model", lambda model_id, verbose=True: None)

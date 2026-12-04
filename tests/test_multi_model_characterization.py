@@ -3,6 +3,12 @@
 These pin the multi-model runtime's current behavior, including known defects,
 without network access or API keys. SmolAgents agent classes and model lookup
 are replaced with fakes; orchestrator runs are kept well under two seconds.
+
+PR #7 (stabilization baseline) split ``multi_model_serpapi`` into the
+``agentic_internet.agents.multi_model`` package and left the old module as a
+re-export shim. Fakes are therefore patched where names are looked up now:
+``multi_model.system`` (``CodeAgent``/``ToolCallingAgent``) and the per-instance
+``ModelManager``.
 """
 
 import asyncio
@@ -13,8 +19,10 @@ from typing import Any, ClassVar
 
 import pytest
 
-from agentic_internet.agents import multi_model_serpapi as mm
-from agentic_internet.agents.multi_model_serpapi import AgentTool, ModelManager, MultiModelSerpAPISystem
+from agentic_internet.agents.multi_model import system as mm_system
+from agentic_internet.agents.multi_model.model_manager import ModelManager
+from agentic_internet.agents.multi_model.system import MultiModelSerpAPISystem
+from agentic_internet.agents.multi_model.tools import AgentTool
 from agentic_internet.agents.use_cases import UseCaseRecipe, WorkerRecipe, get_use_case_recipe
 
 
@@ -68,12 +76,14 @@ def _prime_for_orchestration(
     recipe: UseCaseRecipe,
 ) -> None:
     """Install one fake worker, a fake orchestrator model, and a fake CodeAgent."""
+    # Guard against patching a stale module: CodeAgent must be resolved from mm_system's globals.
+    assert MultiModelSerpAPISystem.execute_multi_model_workflow.__globals__ is vars(mm_system)
     system.active_use_case_recipe = recipe
     system.active_use_case_tools = None
     system.workers = {"only_worker": _RecordingAgent()}  # type: ignore[dict-item]
     system.worker_tools = {}
     monkeypatch.setattr(system.model_manager, "get_model_for_role", lambda role: _FakeModel())
-    monkeypatch.setattr(mm, "CodeAgent", orchestrator_cls)
+    monkeypatch.setattr(mm_system, "CodeAgent", orchestrator_cls)
 
 
 class TestModelManagerWithoutKeys:
@@ -116,7 +126,8 @@ class TestTimeout:
         elapsed = time.monotonic() - started
 
         # RTM-characterization: current behavior; expected to change in RTM-6
-        # The recipe timeout is enforced, but the message interpolates the `timeout` argument (None).
+        # The recipe timeout is enforced (effective_timeout), but the message interpolates the
+        # `timeout` argument (None). Still present after PR #7 in multi_model/system.py.
         assert payload == {
             "error": "Multi-model workflow execution exceeded None seconds",
             "task": "slow task",
@@ -193,8 +204,8 @@ class TestSetupUseCaseWorkers:
             "get_model_for_role",
             lambda role: None if role == missing_worker.model_role else _FakeModel(),
         )
-        monkeypatch.setattr(mm, "ToolCallingAgent", _RecordingAgent)
-        monkeypatch.setattr(mm, "CodeAgent", _RecordingAgent)
+        monkeypatch.setattr(mm_system, "ToolCallingAgent", _RecordingAgent)
+        monkeypatch.setattr(mm_system, "CodeAgent", _RecordingAgent)
 
         # RTM-characterization: current behavior; expected to change in RTM-6
         # required=True is not enforced: no exception, the worker is just absent.
@@ -204,6 +215,8 @@ class TestSetupUseCaseWorkers:
         assert missing not in system.workers
         assert missing not in system.worker_tools
         assert set(system.workers) == set(recipe.worker_names()) - {missing}
+        # The fakes were actually applied (no real SmolAgents agent was built).
+        assert all(isinstance(worker, _RecordingAgent) for worker in system.workers.values())
 
     def test_no_models_at_all_yields_empty_workers(self, system):
         recipe = system.setup_use_case_workers("research")
@@ -237,7 +250,7 @@ class TestSharedRunState:
         assert [r["primary_result"] for r in results] == ["done:task-A", "done:task-B"]
         # RTM-characterization: current behavior; expected to change in RTM-6
         # One mutable current_task_context per system: the second run overwrites the first,
-        # so the first run observes the second run's objective.
+        # so the first run observes the second run's objective. Still present after PR #7.
         assert observed == ["task-B", "task-B"]
         assert system.current_task_context is not None
         assert system.current_task_context.objective == "task-B"
